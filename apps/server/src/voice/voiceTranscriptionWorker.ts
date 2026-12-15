@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the model worker runs outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
+import * as NodeModule from "node:module";
 
 import {
   decodeWavToFloat32,
@@ -29,7 +30,17 @@ async function runVoiceTranscriptionWorker(input: {
   const audio = decodeWavToFloat32(await NodeFSP.readFile(input.audioPath));
   if (audio.length === 0) return { text: "", locale };
 
-  const { env, pipeline } = await import("@huggingface/transformers");
+  // Loaded from disk beside the worker: the single-executable bundle cannot embed it.
+  const loadTransformers = (specifier: string) =>
+    NodeModule.createRequire(import.meta.url)(specifier) as {
+      env: { cacheDir: string; allowLocalModels: boolean; allowRemoteModels: boolean };
+      pipeline: (
+        task: string,
+        model: string,
+        options: { dtype: string; device: string },
+      ) => Promise<unknown>;
+    };
+  const { env, pipeline } = loadTransformers("@huggingface/transformers");
   env.cacheDir = input.cacheDir;
   env.allowLocalModels = true;
   env.allowRemoteModels = true;
