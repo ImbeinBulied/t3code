@@ -272,7 +272,7 @@ const config: ExpoConfig = {
   slug: repoEnv.T3CODE_MOBILE_EAS_SLUG ?? "t3-code",
   platforms: ["ios", "android"],
   scheme: repoEnv.T3CODE_MOBILE_SCHEME ?? variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.1",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.2",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,

@@ -568,6 +568,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         enabled: true,
         snapshot: { getSnapshot: Effect.succeed(snapshot) } as ProviderInstance["snapshot"],
         orchestrationAdapter: {} as ProviderInstance["orchestrationAdapter"],
+        // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Fork preflight test segment fakes text generation services predating no-mock-soup; Story migration is a tracked follow-up.
         textGeneration: TextGeneration.TextGeneration.of({
           generateCommitMessage: () => Effect.die("unused"),
           generatePrContent: () => Effect.die("unused"),

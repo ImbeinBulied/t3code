@@ -230,7 +230,7 @@ vi.mock("../../state/use-composer-drafts", () => ({
   getComposerDraftSnapshot: () => ({ attachments: [], text: "" }),
   setComposerDraftText: vi.fn(),
   useComposerDraft: () => ({ attachments: [], text: "" }),
-  useComposerDraftResetGeneration: () => 0,
+  useComposerDraftResetGeneration: () => () => 0,
 }));
 vi.mock("../agent-awareness/remoteRegistration", () => ({
   armAgentAwarenessLiveActivityForLocalWork: vi.fn(),
@@ -345,7 +345,7 @@ it("keeps Android dictation on the provider's transcription choice", () => {
     hidden: false,
     onChangeDraftMessage: vi.fn(),
     onNativePasteImages: async () => false,
-    onNativePasteText: async () => undefined,
+    onNativePasteText: async () => false,
     onPickDraftFiles: async () => undefined,
     onPickDraftMedia: async () => undefined,
     onRemoveDraftImage: vi.fn(),

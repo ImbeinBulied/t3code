@@ -83,6 +83,8 @@
         "transcribe-cpp",
         // Required by name inside the cleanup tagger's inline worker.
         "onnxruntime-node",
+        // Loaded from disk by the voice worker's single-executable loader.
+        "@huggingface/transformers",
       ],
     },
     "apps/desktop": {
