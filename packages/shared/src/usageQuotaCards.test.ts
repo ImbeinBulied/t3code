@@ -138,6 +138,35 @@ describe("quota summaries", () => {
     expect(antigravityQuotaGroups([])).toEqual([]);
   });
 
+  it("groups agy usage windows by bucket id when labels carry no family", () => {
+    const geminiSession: ServerProviderUsageWindow = {
+      ...weekly,
+      id: "gemini-5h",
+      kind: "session",
+      label: "Session",
+      windowDurationMins: 300,
+    };
+    const geminiWeekly: ServerProviderUsageWindow = { ...weekly, id: "gemini-weekly" };
+    const sharedSession: ServerProviderUsageWindow = {
+      ...weekly,
+      id: "3p-5h",
+      kind: "session",
+      label: "Claude and GPT session",
+      windowDurationMins: 300,
+    };
+    const sharedWeekly: ServerProviderUsageWindow = {
+      ...weekly,
+      id: "3p-weekly",
+      label: "Claude and GPT weekly",
+    };
+    expect(
+      antigravityQuotaGroups([sharedWeekly, geminiWeekly, sharedSession, geminiSession]),
+    ).toEqual([
+      { label: "Gemini", windows: [geminiSession, geminiWeekly] },
+      { label: "Claude & GPT (shared)", windows: [sharedSession, sharedWeekly] },
+    ]);
+  });
+
   it("prioritizes the monthly Go allowance and the weekly Codex allowance", () => {
     const session: ServerProviderUsageWindow = { ...weekly, id: "session", kind: "session" };
     const monthly: ServerProviderUsageWindow = { ...weekly, id: "monthly", kind: "monthly" };

@@ -39,10 +39,22 @@ export function deepSeekPricingPeriod(now: number) {
   return holidays.some(([start, end]) => today >= start && today <= end) ? "off-peak" : "peak";
 }
 
+function antigravityGroupLabel(window: ServerProviderUsageWindow): string {
+  // The agy usage probe labels windows by kind alone ("Weekly", "Claude and GPT session");
+  // the family lives in the bucket id. Hub summaries still use "Family · Kind" labels.
+  if (window.id.includes("argon")) return "Gemini 4 Argon";
+  if (window.id.includes("carbon")) return "Gemini Carbon";
+  if (window.id.startsWith("gemini")) return "Gemini";
+  if (window.id.startsWith("3p") || window.label.startsWith("Claude and GPT")) {
+    return "Claude & GPT (shared)";
+  }
+  return window.label.split(" · ")[0]?.trim() || window.label;
+}
+
 export function antigravityQuotaGroups(windows: readonly ServerProviderUsageWindow[]) {
   const groups = new Map<string, ServerProviderUsageWindow[]>();
   for (const window of windows) {
-    const label = window.label.split(" · ")[0]?.trim() || window.label;
+    const label = antigravityGroupLabel(window);
     const group = groups.get(label);
     if (group) group.push(window);
     else groups.set(label, [window]);
