@@ -155,7 +155,7 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
       {
         id: "go_rolling",
         kind: "session",
-        label: "Go · Session",
+        label: "Go session",
         windowDurationMins: 5 * 60,
         usedPercent: clampPercent(body.usage.rolling.percent),
         resetsAt: DateTime.formatIso(body.usage.rolling.resetsAt),
@@ -163,7 +163,7 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
       {
         id: "go_weekly",
         kind: "weekly",
-        label: "Go · Weekly",
+        label: "Go weekly",
         windowDurationMins: 7 * 24 * 60,
         usedPercent: clampPercent(body.usage.weekly.percent),
         resetsAt: DateTime.formatIso(body.usage.weekly.resetsAt),
@@ -171,12 +171,7 @@ export const readOpenCodeGoUsageLimits = Effect.fn("readOpenCodeGoUsageLimits")(
       {
         id: "go_monthly",
         kind: "monthly",
-        label: "Go · Monthly",
-        // Go renews on the billing date; a fixed 30-day window skews monthly pace.
-        windowDurationMins:
-          (DateTime.toEpochMillis(body.usage.monthly.resetsAt) -
-            DateTime.toEpochMillis(DateTime.subtract(body.usage.monthly.resetsAt, { months: 1 }))) /
-          60_000,
+        label: "Go monthly",
         usedPercent: clampPercent(body.usage.monthly.percent),
         resetsAt: DateTime.formatIso(body.usage.monthly.resetsAt),
       },

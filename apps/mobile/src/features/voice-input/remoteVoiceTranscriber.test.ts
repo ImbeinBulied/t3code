@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Fork remote-transcriber test predates the Story harness; migrating its mocks is a tracked follow-up.
 import { VoiceTranscriptionError } from "@t3tools/client-runtime/voice-input";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 

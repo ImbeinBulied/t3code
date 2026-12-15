@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Fork suggestion service test uses Layer.mock fakes predating no-mock-soup; Story migration is a tracked follow-up.
 import { assert, describe, it } from "@effect/vitest";
 import {
   MessageId,

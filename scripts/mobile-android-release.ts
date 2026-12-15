@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - Android release builds drive host tools and stream their output directly.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Android release builds drive host tools and stream their output directly.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";

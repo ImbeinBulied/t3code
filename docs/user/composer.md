@@ -21,7 +21,7 @@ The composer renders Markdown live as you type and reveals raw markers when your
 Attach up to **100 files** per message:
 
 - **Images**: Up to 10 MiB each, 80 MiB total per message. HEIC/HEIF photos are converted to JPEG, and oversized photos are resized automatically.
-- **Other files (including videos)**: Up to 50 MiB each (subject to environment limits). Video attachments pass a file path; only [Antigravity](./providers-antigravity.md#skills-and-attachments) sends supported videos natively to Gemini models.
+- **Other files (including videos)**: Up to 50 MiB each (subject to environment limits). On web and desktop, an environment on this computer or one you reach directly over Tailscale takes files up to 2 GiB each. Video attachments pass a file path; only [Antigravity](./providers-antigravity.md#skills-and-attachments) sends supported videos natively to Gemini models.
 
 Files upload to the environment's machine as soon as you attach them, and all uploads must finish before sending. Provider and model limits still apply.
 
@@ -85,14 +85,13 @@ On web and desktop, press `ArrowUp` in an empty composer to recall earlier promp
 
 ## Suggested next prompt
 
-Enable **Settings → Labs → Suggest next prompt** (web, desktop, and mobile) to show a predicted next message in the empty composer after a Claude, Codex, OpenCode, or Antigravity turn completes.
+After a turn completes, the empty composer shows a predicted next message for providers that support it. It is on by default. Turn it off in **Settings → Threads → Suggest next prompt** (web and desktop). Each environment keeps its own setting.
 
-- On web and desktop, press `Tab` or `Right Arrow` to accept or `Escape` to dismiss.
-- On mobile, tap the suggestion chip above the composer to accept, or tap `×` to dismiss.
-- Each suggestion uses one cached request against your plan's usage. Claude Code skips some turns: always the first turn, near usage limits, and often on Haiku.
+- On web and desktop, press `Tab` or `Right Arrow` to accept or `Escape` to dismiss. On mobile, tap the suggestion chip above the composer to accept, or tap `×` to dismiss.
+- Each suggestion uses one cached request against your plan's usage. Predictions never run tools. Claude Code skips some turns: always the first turn, near usage limits, and often on Haiku.
 - Codex requires CLI version 0.165+ (update in **Settings → Providers**). Open Claude threads pick up the setting after restarting.
 - OpenCode suggestions use the thread's own model. Antigravity uses its own session fork by default, so it skips when its agent does not support forking or after a usage-limit stop.
-- Choose a text-generation model in **Suggestion model** under the same Labs section to write suggestions with it. Antigravity then uses it for every suggestion, which keeps them off its quota. Claude uses it only after a turn where Claude Code sent no suggestion, so that suggestion takes a few seconds longer. Leaving it on **Thread's model** uses each agent's own model.
+- Choose a text-generation model in **Suggestion model** under **Settings → Labs** to write suggestions with it. Antigravity then uses it for every suggestion, which keeps them off its quota. Claude uses it only after a turn where Claude Code sent no suggestion, so that suggestion takes a few seconds longer. Leaving it on **Thread's model** uses each agent's own model.
 
 ## Edit an earlier prompt
 

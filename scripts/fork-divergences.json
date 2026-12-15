@@ -80,13 +80,10 @@
     },
     {
       "id": "antigravity-usage-limits",
-      "why": "Upstream removed Antigravity quota reading (#43026); the fork keeps it so Antigravity quota cards keep working.",
+      "why": "Upstream ships its own Antigravity probe (agy usage); the fork keeps the CLIProxy hub summary mapping, quota-card window model filtering, and reset-anchor persistence on top of it so Antigravity quota cards keep working.",
       "files": {
-        "apps/server/src/provider/Drivers/AntigravityDriver.ts": {
-          "require": ["makeAntigravityUsageProbe"]
-        },
         "apps/server/src/provider/AntigravityProvider.ts": {
-          "require": ["probeUsage"]
+          "require": ["rememberUsageResetAnchors"]
         },
         "apps/server/src/usage/cliproxyApi.ts": {
           "require": ["antigravitySummaryWindows"]

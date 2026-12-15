@@ -1,3 +1,4 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Fork Android dictation-route test predates the Story harness; migrating its React Native module mocks is a tracked follow-up.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
@@ -67,6 +68,76 @@ vi.mock("expo", () => ({
   requireOptionalNativeModule: () => null,
 }));
 vi.mock("expo/fetch", () => ({ fetch: vi.fn() }));
+vi.mock("expo-file-system", () => ({
+  File: vi.fn(() => ({})),
+  Directory: vi.fn(() => ({})),
+  Paths: { cache: {} },
+}));
+vi.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: vi.fn(),
+  deactivateKeepAwake: vi.fn(),
+}));
+vi.mock("../voice-input/VoiceInputProvider", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { rawAudioChoiceAtom: Atom.make(false) };
+});
+vi.mock("../../state/orchestration", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const { Effect } = await import("effect");
+  return {
+    orchestrationEnvironment: {
+      polishPrompt: Object.assign(
+        Atom.make(() => Effect.void),
+        {
+          permissionAtom: () => Atom.make(false),
+        },
+      ),
+      v2: { promptSuggestion: () => ({}) },
+    },
+  };
+});
+vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: undefined }) }));
+vi.mock("../../state/preferences", () => ({ saveMobilePreferences: vi.fn() }));
+vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
+vi.mock("../../lib/mobileTheme", () => ({ themeColorWithAlpha: () => "#000000" }));
+vi.mock("../../lib/scopedEntities", () => ({ scopedThreadKey: () => "scope" }));
+vi.mock("../files/filePath", () => ({ fileRoutePathSegments: () => [] }));
+vi.mock("../../lib/composerAttachmentUploadQueue", () => ({
+  composerAttachmentUploadKey: () => "key",
+}));
+vi.mock("../../components/ComposerSurface", () => ({
+  COMPOSER_BOTTOM_GUTTER: 8,
+  COMPOSER_TRANSITION_DURATION_MS: 0,
+  ComposerSurface: ({ children }: ContainerProps) => <div>{children}</div>,
+  INLINE_EDITOR_MIN_WIDTH: 0,
+  useComposerChrome: () => ({}),
+  useCompactComposerEditor: () => false,
+}));
+vi.mock("../../state/server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const { Effect } = await import("effect");
+  return {
+    serverEnvironment: {
+      refreshProviders: Atom.make(() => Effect.void),
+      describeOutdatedServer: Atom.make(() => Effect.void),
+      updateOutdatedServer: Atom.make(() => Effect.void),
+    },
+    environmentServerConfigsAtom: Atom.make([]),
+    describeOutdatedServer: Atom.make(() => Effect.void),
+    updateOutdatedServer: Atom.make(() => Effect.void),
+  };
+});
+vi.mock("../../state/session", () => ({
+  environmentSession: {},
+  useEnvironmentSessionId: () => null,
+  sessionHasScope: () => false,
+  useEnvironmentScope: () => [],
+  useEnvironmentScopeDenied: () => false,
+  useEnvironmentsWithScope: () => [],
+  readEnvironmentScope: () => [],
+  readEnvironmentScopeDenied: () => false,
+  usePreparedConnection: () => undefined,
+}));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { extra: {} } } }));
 vi.mock("expo-secure-store", () => ({
   getItem: () => null,
@@ -119,7 +190,15 @@ vi.mock("../../components/ui/Menu", () => ({
   Menu: ({ children }: ContainerProps) => <div>{children}</div>,
 }));
 vi.mock("../../lib/composerImageGallery", () => ({ composerImageGallery: () => [] }));
-vi.mock("../../lib/composerImages", () => ({ composerStripAttachments: () => [] }));
+vi.mock("../../lib/composerImages", () => ({
+  composerStripAttachments: () => [],
+  createGeneratedComposerAttachment: vi.fn(),
+  removePersistedComposerAttachmentFile: vi.fn(),
+}));
+vi.mock("../layout/workspace-inspector-sheet", async () => {
+  const { createContext } = await import("react");
+  return { InspectorSheetContext: createContext<null>(null) };
+});
 vi.mock("../../lib/filePreviewGallery", () => ({ filePreviewGallery: () => [] }));
 vi.mock("../../lib/useUniwindTheme", () => ({
   useUniwindTheme: () => ({
@@ -137,6 +216,8 @@ vi.mock("../../state/composer-attachment-uploads", () => ({
 }));
 vi.mock("../../state/entities", () => ({
   useProject: () => null,
+  useProjects: () => [],
+  useServerConfigs: () => new Map(),
   useThreadShells: () => [],
   useVisibleThreadShells: () => [],
 }));
@@ -149,6 +230,7 @@ vi.mock("../../state/use-composer-drafts", () => ({
   getComposerDraftSnapshot: () => ({ attachments: [], text: "" }),
   setComposerDraftText: vi.fn(),
   useComposerDraft: () => ({ attachments: [], text: "" }),
+  useComposerDraftResetGeneration: () => 0,
 }));
 vi.mock("../agent-awareness/remoteRegistration", () => ({
   armAgentAwarenessLiveActivityForLocalWork: vi.fn(),
@@ -167,8 +249,21 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
 }));
 vi.mock("../settings/appearance/useScaledTextRole", () => ({
   useScaledTextRole: () => ({ fontSize: 16, lineHeight: 22 }),
+  useComposerTextRole: () => ({ fontSize: 16, lineHeight: 22 }),
 }));
 vi.mock("../voice-input/ComposerDictationControl", () => ({
+  ComposerDictationButton: ({
+    isAvailable,
+    onStart,
+  }: {
+    readonly isAvailable: boolean;
+    readonly onStart: () => void;
+  }) =>
+    isAvailable ? (
+      <button type="button" onClick={onStart}>
+        Start dictation
+      </button>
+    ) : null,
   ComposerDictationCancelAction: () => null,
   ComposerDictationDraftContent: ({ children }: ContainerProps) => <div>{children}</div>,
   ComposerDictationError: () => null,

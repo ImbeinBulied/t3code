@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- exercise native file URL conversion across platforms.
+// oxlint-disable effecttsgo/node-builtin-import -- exercise native file URL conversion across platforms.
 import { describe, expect, it } from "vite-plus/test";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";

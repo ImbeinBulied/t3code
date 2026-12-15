@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - repository guard runs as plain Node tooling.
+// oxlint-disable effecttsgo/node-builtin-import -- repository guard runs as plain Node tooling.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeProcess from "node:process";
 import * as NodeURL from "node:url";

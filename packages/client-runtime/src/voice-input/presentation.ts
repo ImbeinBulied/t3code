@@ -1,5 +1,23 @@
 import type { VoiceInputState } from "./controller.ts";
-import { mFallback, msg } from "gt-i18n";
+import { msg } from "gt-i18n";
+
+function fallbackLabel(message: unknown): string {
+  if (typeof message === "string") return message;
+  if (message !== null && typeof message === "object" && "tree" in message) {
+    const { tree, values } = message as {
+      tree: ReadonlyArray<unknown>;
+      values?: Record<string, unknown>;
+    };
+    if (Array.isArray(tree)) {
+      return tree
+        .map((part) =>
+          Array.isArray(part) ? String(values?.[String(part[0])] ?? "") : String(part),
+        )
+        .join("");
+    }
+  }
+  return String(message);
+}
 
 export type VoiceComposerPresentation = {
   readonly leadingAction: "cancel" | null;
@@ -39,7 +57,7 @@ export function resolveVoiceComposerPresentation(
         trailingAction: "confirm",
         showsSend: false,
         statusKind: "active",
-        statusLabel: mFallback(msg("Preparing")),
+        statusLabel: fallbackLabel(msg("Preparing")),
         confirmationEnabled: false,
       };
     case "recording": {
@@ -49,7 +67,7 @@ export function resolveVoiceComposerPresentation(
         trailingAction: "confirm",
         showsSend: false,
         statusKind: "active",
-        statusLabel: mFallback(
+        statusLabel: fallbackLabel(
           msg`Recording ${{
             time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
           }}`,
@@ -64,7 +82,7 @@ export function resolveVoiceComposerPresentation(
         trailingAction: "confirm",
         showsSend: false,
         statusKind: "active",
-        statusLabel: mFallback(msg("Transcribing")),
+        statusLabel: fallbackLabel(msg("Transcribing")),
         confirmationEnabled: false,
       };
   }

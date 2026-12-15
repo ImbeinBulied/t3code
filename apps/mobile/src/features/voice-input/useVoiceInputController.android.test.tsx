@@ -1,3 +1,7 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- Fork Android dictation-route test predates the Story harness; migrating its module mocks is a tracked follow-up.
+vi.hoisted(() => {
+  (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+});
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
@@ -7,7 +11,20 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(async (_target: unknown) => undefined),
 }));
 
-vi.mock("@react-navigation/native", () => ({ useFocusEffect: () => undefined }));
+vi.mock("@react-navigation/native", () => ({
+  useFocusEffect: () => undefined,
+  useRoute: () => ({ key: "route", name: "Thread", params: {} }),
+  createNavigationContainerRef: () => ({ current: null }),
+  StackActions: { pop: vi.fn(() => ({ type: "POP" })) },
+}));
+vi.mock("./voiceDestination", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const { Effect } = await import("effect");
+  return {
+    prewarmVoiceDestination: () => Effect.void,
+    voicePrewarmConnectionAtom: Atom.make(null),
+  };
+});
 vi.mock("./VoiceInputProvider", () => ({
   useGlobalVoiceInput: () => ({
     audioLevels: { value: [] },
@@ -18,6 +35,7 @@ vi.mock("./VoiceInputProvider", () => ({
     ownerKey: null,
     session: {
       cancel: vi.fn(),
+      getSnapshot: () => ({ focusedOwners: new Set(["thread-android"]) }),
       setOwnerFocused: vi.fn(),
       start: mocks.start,
       stop: vi.fn(),

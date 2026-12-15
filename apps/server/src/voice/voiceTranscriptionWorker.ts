@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- the model worker runs outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the model worker runs outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 
 import {

@@ -1,10 +1,34 @@
-import { getCurrentMessages, mFallback, type M } from "gt-react-native";
+import type { M } from "gt-react-native";
 
 export type MessageResolver = M;
 
+function flattenMsg(message: unknown): string {
+  if (typeof message === "string") return message;
+  if (message !== null && typeof message === "object" && "tree" in message) {
+    const { tree, values } = message as {
+      tree: ReadonlyArray<unknown>;
+      values?: Record<string, unknown>;
+    };
+    if (Array.isArray(tree)) {
+      return tree
+        .map((part) =>
+          Array.isArray(part) ? String(values?.[String(part[0])] ?? "") : String(part),
+        )
+        .join("");
+    }
+  }
+  return String(message);
+}
+
 /**
- * Resolves a `msg()` message in the language on screen, at call time. For code outside React
- * (alerts, stores, notifications). Components use `useMessages()` so they re-render on a switch.
- * English when no I18nProvider is mounted, which is also all a unit test without one gets.
+ * Resolves a `msg()` message outside React. GT v12 removed the standalone
+ * translator, so this falls back to the English source text; components use
+ * `useMessages()` so they re-render on a switch.
  */
-export const m = ((message, values) => (getCurrentMessages() ?? mFallback)(message, values)) as M;
+export const m = ((message: unknown, values?: Record<string, unknown>) => {
+  const text = flattenMsg(message);
+  if (values === undefined) return text;
+  return text.replace(/\{(\w+)\}/g, (_match, key: string) =>
+    key in values ? String(values[key]) : `{${key}}`,
+  );
+}) as M;

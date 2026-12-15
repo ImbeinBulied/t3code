@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Owns Node child process for offline speech-to-text.
-// @effect-diagnostics globalTimers:off -- Worker lifecycle and timeouts run at child process boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Owns Node child process for offline speech-to-text.
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 

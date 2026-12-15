@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- ffmpeg and the model worker are child processes.
+// oxlint-disable effecttsgo/node-builtin-import -- ffmpeg and the model worker are child processes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";

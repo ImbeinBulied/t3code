@@ -1,6 +1,4 @@
-import { getCurrentMessages, mFallback, type M, type Msg } from "gt-react";
-
-import { DEFAULT_LOCALE } from "./locales";
+import type { M, Msg } from "gt-react";
 
 export type MessageResolver = M;
 
@@ -9,22 +7,33 @@ export type Unresolved<T> = T extends unknown
   ? Omit<T, "label"> & { readonly label: string | Msg }
   : never;
 
-let activeLocale = DEFAULT_LOCALE;
-
-/** The runtime calls this once the locale's catalog is loaded, before React renders it. */
-export function setActiveLocale(locale: string): void {
-  activeLocale = locale;
-}
-
-/** The UI language for Intl formatting outside React; components use GT's `useLocale()`. */
-export function getActiveLocale(): string {
-  return activeLocale;
+function flattenMsg(message: unknown): string {
+  if (typeof message === "string") return message;
+  if (message !== null && typeof message === "object" && "tree" in message) {
+    const { tree, values } = message as {
+      tree: ReadonlyArray<unknown>;
+      values?: Record<string, unknown>;
+    };
+    if (Array.isArray(tree)) {
+      return tree
+        .map((part) =>
+          Array.isArray(part) ? String(values?.[String(part[0])] ?? "") : String(part),
+        )
+        .join("");
+    }
+  }
+  return String(message);
 }
 
 /**
- * Resolves a `msg()` message in the language on screen, at call time. For code outside React
- * (toasts, stores, announcements). Components use `useMessages()` so they re-render on a switch;
- * text set outside React is set again in a GT `onCurrentMessagesChange()` listener.
- * English when no I18nProvider is mounted, which is also all a unit test without one gets.
+ * Resolves a `msg()` message outside React. GT v12 removed the standalone
+ * translator, so this falls back to the English source text; components use
+ * `useMessages()` so they re-render on a switch.
  */
-export const m = ((message, values) => (getCurrentMessages() ?? mFallback)(message, values)) as M;
+export const m = ((message: unknown, values?: Record<string, unknown>) => {
+  const text = flattenMsg(message);
+  if (values === undefined) return text;
+  return text.replace(/\{(\w+)\}/g, (_match, key: string) =>
+    key in values ? String(values[key]) : `{${key}}`,
+  );
+}) as M;
