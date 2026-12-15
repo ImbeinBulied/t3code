@@ -1166,6 +1166,7 @@ export const AntigravityDriver: ProviderDriver<
       ),
       probe,
       probeUsage: usage.probe,
+      probeUsageFresh: usage.probeFresh,
       usageAccess,
       clearUsage: usage.clear,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },

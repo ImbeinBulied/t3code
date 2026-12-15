@@ -354,6 +354,9 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   let cached:
     | { fingerprint: string; account: string; accessToken: string; expiresAt: number }
     | undefined;
+  // Access token resolved from the CLI file or keyring, reused until it expires so
+  // automatic probes never re-read the OS keyring (which prompts on macOS).
+  let cliCached: { account: string; accessToken: string; expiresAt: number } | undefined;
   let generation = 0;
 
   const request = (request: HttpClientRequest.HttpClientRequest) =>
@@ -363,7 +366,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       Effect.flatMap((response) => response.json),
       Effect.timeout("10 seconds"),
     );
-  const read = Effect.gen(function* () {
+  const read = Effect.fn("AntigravityUsageProbe.read")(function* (allowKeyringRead: boolean) {
     const startedGeneration = generation;
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
     if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
@@ -373,38 +376,67 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     let accessToken: string;
     let account: string;
     let projectId: string | undefined;
+    // Decodes a CLI file or keyring sign-in and caches it until expiry; null means expired.
+    const resolveStoredCliToken = Effect.fn("AntigravityUsageProbe.resolveStoredCliToken")(
+      function* (stored: string) {
+        const { token } = yield* decodeCliToken(stored);
+        const expiresAt = Date.parse(token.expiry ?? "");
+        if (!(expiresAt > now + 60_000)) return null;
+        const resolvedAccount = yield* request(
+          HttpClientRequest.get("https://www.googleapis.com/oauth2/v2/userinfo").pipe(
+            HttpClientRequest.setHeaders({ Authorization: `Bearer ${token.access_token}` }),
+          ),
+        ).pipe(
+          Effect.flatMap(antigravityAccountFingerprint),
+          Effect.catch(() =>
+            sha256(`antigravity-cli\0${token.refresh_token || token.access_token}`),
+          ),
+        );
+        if (generation === startedGeneration) {
+          cliCached = { account: resolvedAccount, accessToken: token.access_token, expiresAt };
+        }
+        return { accessToken: token.access_token, account: resolvedAccount };
+      },
+    );
     if (!(yield* fs.exists(tokenPath))) {
       cached = undefined;
       // Profile file tokens win; otherwise use the shared keyring entry the 1.5.x runtime
       // itself authenticates from, even for Google accounts, whose profiles share that entry.
-      const stored = (yield* fs.exists(cliTokenPath))
-        ? yield* fs.readFileString(cliTokenPath)
-        : yield* readKeyringSecret;
-      if (stored === undefined) {
-        return makeUnavailableUsageLimits({
-          checkedAt,
-          reason: "unsupported",
-          message: "Sign in with Google to see Antigravity limits.",
-        });
-      }
-      const { token } = yield* decodeCliToken(stored);
-      if (!(Date.parse(token.expiry ?? "") > now + 60_000)) {
+      // Automatic probes reuse the cached token instead of re-reading the keyring, which
+      // prompts for the macOS keychain password; only an explicit refresh may read it.
+      const cliFileExists = yield* fs.exists(cliTokenPath);
+      if (!cliFileExists && cliCached !== undefined && cliCached.expiresAt > now + 60_000) {
+        accessToken = cliCached.accessToken;
+        account = cliCached.account;
+      } else if (!cliFileExists && !allowKeyringRead) {
         return makeUnavailableUsageLimits({
           checkedAt,
           reason: "probeFailed",
-          message:
-            "Antigravity's saved sign-in has expired. Start an Antigravity turn to renew it, then refresh limits.",
+          message: "Antigravity's saved sign-in has not been read yet. Refresh limits to read it.",
         });
+      } else {
+        const stored = cliFileExists
+          ? yield* fs.readFileString(cliTokenPath)
+          : yield* readKeyringSecret;
+        if (stored === undefined) {
+          return makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "unsupported",
+            message: "Sign in with Google to see Antigravity limits.",
+          });
+        }
+        const resolved = yield* resolveStoredCliToken(stored);
+        if (resolved === null) {
+          return makeUnavailableUsageLimits({
+            checkedAt,
+            reason: "probeFailed",
+            message:
+              "Antigravity's saved sign-in has expired. Start an Antigravity turn to renew it, then refresh limits.",
+          });
+        }
+        accessToken = resolved.accessToken;
+        account = resolved.account;
       }
-      accessToken = token.access_token;
-      account = yield* request(
-        HttpClientRequest.get("https://www.googleapis.com/oauth2/v2/userinfo").pipe(
-          HttpClientRequest.setHeaders({ Authorization: `Bearer ${accessToken}` }),
-        ),
-      ).pipe(
-        Effect.flatMap(antigravityAccountFingerprint),
-        Effect.catch(() => sha256(`antigravity-cli\0${token.refresh_token || accessToken}`)),
-      );
     } else {
       const token = yield* fs.readFileString(tokenPath).pipe(Effect.flatMap(decodeTokenFile));
       projectId = token.project_id;
@@ -533,23 +565,28 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       ...(plan ? { plan } : {}),
     };
   });
-  const probe: Effect.Effect<AntigravityUsageLimits> = read.pipe(
-    Effect.provideService(Digest.Digest, crypto),
-    Effect.timeout("30 seconds"),
-    Effect.catch(() =>
-      Effect.gen(function* () {
-        return makeUnavailableUsageLimits({
-          checkedAt: DateTime.formatIso(yield* DateTime.now),
-          reason: "probeFailed",
-          message: "Could not read Antigravity limits. Refresh provider status to retry.",
-        });
-      }),
-    ),
-  );
+  const probeWith = (allowKeyringRead: boolean): Effect.Effect<AntigravityUsageLimits> =>
+    read(allowKeyringRead).pipe(
+      Effect.provideService(Digest.Digest, crypto),
+      Effect.timeout("30 seconds"),
+      Effect.catch(() =>
+        Effect.gen(function* () {
+          return makeUnavailableUsageLimits({
+            checkedAt: DateTime.formatIso(yield* DateTime.now),
+            reason: "probeFailed",
+            message: "Could not read Antigravity limits. Refresh provider status to retry.",
+          });
+        }),
+      ),
+    );
   return {
-    probe,
+    // Automatic probes reuse the cached CLI token and never read the OS keyring.
+    probe: probeWith(false),
+    // An explicit user refresh may read the keyring sign-in once and cache it.
+    probeFresh: probeWith(true),
     clear: Effect.sync(() => {
       cached = undefined;
+      cliCached = undefined;
       generation++;
     }),
   };

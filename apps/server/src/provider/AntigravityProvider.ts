@@ -243,6 +243,8 @@ interface AntigravityProviderOptions {
   >;
   readonly supportsTextGeneration: Effect.Effect<boolean>;
   readonly probeUsage?: Effect.Effect<AntigravityUsageLimits>;
+  /** Like `probeUsage`, but may read the OS keyring sign-in. Only an explicit user refresh runs it. */
+  readonly probeUsageFresh?: Effect.Effect<AntigravityUsageLimits>;
   /** Whether the user lets `probeUsage` read the sign-in. Absent means not allowed. */
   readonly usageAccess?: Effect.Effect<boolean>;
   readonly clearUsage?: Effect.Effect<void>;
@@ -392,7 +394,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     ? Effect.succeed(true)
     : (options.usageAccess ?? Effect.succeed(false));
   let lastUsageReadAt: number | undefined;
-  const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* (throttled = false) {
+  const refreshUsage = Effect.fn("AntigravityProvider.refreshUsage")(function* (
+    throttled = false,
+    fresh = false,
+  ) {
     if (!options.probeUsage || (yield* PublishingUsage)) return;
     if (!(yield* usageAccess)) return yield* denyUsage;
     const now = yield* Clock.currentTimeMillis;
@@ -404,9 +409,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return;
     }
     lastUsageReadAt = now;
+    const probeUsage =
+      fresh && options.probeUsageFresh ? options.probeUsageFresh : options.probeUsage;
     yield* FiberHandle.run(
       usageRead,
-      withUsageAccess(usageAccess, options.probeUsage).pipe(
+      withUsageAccess(usageAccess, probeUsage).pipe(
         Effect.flatMap((report) => {
           const usage = splitUsageReport(report);
           return SubscriptionRef.modify(metadata, (state) => {
@@ -789,6 +796,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           Effect.flatMap((allowed) => {
             if (!allowed && options.probeUsage && settings.enabled) return denyUsage;
             if (fresh) lastUsageReadAt = undefined;
+            // Only the user's explicit refresh may read the keyring sign-in; automatic
+            // probes reuse the token it caches instead of prompting for the keychain.
+            if (fresh && options.probeUsageFresh) return refreshUsage(false, true);
             return managed.refreshUsage?.() ?? Effect.void;
           }),
         ),

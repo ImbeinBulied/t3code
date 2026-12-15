@@ -75,6 +75,7 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
     plan?: unknown;
     planStatus?: number;
     keyringSecret?: string;
+    keyringReads?: { count: number };
     /** Reads the OS keyring instead of `keyringSecret`. */
     nativeKeyring?: boolean;
   } = {},
@@ -163,7 +164,14 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
   const usage = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: options.authMethod ?? "oauth-personal",
-    ...(options.nativeKeyring ? {} : { readKeyringSecret: Effect.succeed(options.keyringSecret) }),
+    ...(options.nativeKeyring
+      ? {}
+      : {
+          readKeyringSecret: Effect.sync(() => {
+            if (options.keyringReads) options.keyringReads.count += 1;
+            return options.keyringSecret;
+          }),
+        }),
   }).pipe(Effect.provideService(HttpClient.HttpClient, http));
   return { ...usage, requests, writeToken, tokenPath };
 });
@@ -659,14 +667,16 @@ describe("Antigravity subscription limits", () => {
 
   it.effect("re-reads changed credentials and clears cached access after sign-out", () =>
     Effect.gen(function* () {
-      const { probe, clear, requests, writeToken, tokenPath } = yield* fixture();
+      const { probe, probeFresh, clear, requests, writeToken, tokenPath } = yield* fixture();
       const first = yield* probe;
       yield* writeToken("refresh-b");
       const second = yield* probe;
       expect(second.credentialFingerprint).not.toBe(first.credentialFingerprint);
       expect(requests.filter((request) => request.url.endsWith("/token"))).toHaveLength(2);
       yield* (yield* FileSystem.FileSystem).remove(tokenPath);
-      expect((yield* probe).unavailable?.reason).toBe("unsupported");
+      // Automatic probes stop without reading the keyring; only a fresh probe looks for a sign-in.
+      expect((yield* probe).unavailable?.reason).toBe("probeFailed");
+      expect((yield* probeFresh).unavailable?.reason).toBe("unsupported");
       yield* writeToken("refresh-b");
       yield* probe;
       expect(requests.filter((request) => request.url.endsWith("/token"))).toHaveLength(3);
@@ -792,13 +802,13 @@ describe("Antigravity subscription limits", () => {
         userId: "google-user-1",
         keyringSecret: keyringSecret("2026-10-09T14:00:00Z"),
       });
-      const personalLimits = yield* personal.probe;
+      const personalLimits = yield* personal.probeFresh;
       expect(personalLimits.unavailable).toBeUndefined();
       expect(personalLimits.windows).toHaveLength(4);
       expect(personal.requests.some((request) => request.url.endsWith("/token"))).toBe(false);
 
       const unsigned = yield* fixture({ missingToken: true });
-      expect((yield* unsigned.probe).unavailable?.message).toBe(
+      expect((yield* unsigned.probeFresh).unavailable?.message).toBe(
         "Sign in with Google to see Antigravity limits.",
       );
       expect(unsigned.requests).toEqual([]);
@@ -809,7 +819,7 @@ describe("Antigravity subscription limits", () => {
         userId: "google-user-1",
         keyringSecret: keyringSecret("2026-10-09T14:00:00.123456789+01:00"),
       });
-      const limits = yield* signedIn.probe;
+      const limits = yield* signedIn.probeFresh;
       expect(limits.unavailable).toBeUndefined();
       expect(limits.windows).toHaveLength(4);
       expect(signedIn.requests.some((request) => request.url.endsWith("/token"))).toBe(false);
@@ -819,7 +829,7 @@ describe("Antigravity subscription limits", () => {
         missingToken: true,
         keyringSecret: keyringSecret("2026-10-09T12:00:30Z"),
       });
-      expect((yield* expired.probe).unavailable?.reason).toBe("probeFailed");
+      expect((yield* expired.probeFresh).unavailable?.reason).toBe("probeFailed");
       expect(expired.requests).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
@@ -845,12 +855,12 @@ describe("Antigravity subscription limits", () => {
           Effect.promise(() => target.setSecret(stored)),
           () => Effect.promise(() => target.deleteCredential()),
         );
-        const { probe } = yield* fixture({
+        const { probeFresh } = yield* fixture({
           authMethod: "oauth-business",
           missingToken: true,
           nativeKeyring: true,
         });
-        const limits = yield* probe;
+        const limits = yield* probeFresh;
         expect(limits.unavailable).toBeUndefined();
         expect(limits.windows).toHaveLength(4);
         expect(readWindowsCliCredential(HostProcess.Architecture.defaultValue())).toEqual(
@@ -874,10 +884,59 @@ describe("Antigravity subscription limits", () => {
   it.effect("does not make network requests for API keys or missing sign-ins", () =>
     Effect.gen(function* () {
       for (const options of [{ authMethod: "gemini-api-key" as const }, { missingToken: true }]) {
-        const { probe, requests } = yield* fixture(options);
-        expect((yield* probe).unavailable?.reason).toBe("unsupported");
+        const { probe, probeFresh, requests } = yield* fixture(options);
+        const limits = yield* "missingToken" in options && options.missingToken
+          ? probeFresh
+          : probe;
+        expect(limits.unavailable?.reason).toBe("unsupported");
         expect(requests).toEqual([]);
       }
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "automatic probes never read the keyring; a fresh probe caches the sign-in until expiry",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(
+          DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-09T12:00:00Z")),
+        );
+        const keyringReads = { count: 0 };
+        const { probe, probeFresh, requests } = yield* fixture({
+          missingToken: true,
+          userId: "google-user-1",
+          keyringReads,
+          keyringSecret: JSON.stringify({
+            token: {
+              access_token: "access-token",
+              refresh_token: "r",
+              expiry: "2026-10-09T14:00:00Z",
+            },
+          }),
+        });
+        // Automatic probes must not touch the OS keyring: that prompts for the macOS keychain password.
+        const automatic = yield* probe;
+        expect(automatic.unavailable?.reason).toBe("probeFailed");
+        expect(keyringReads.count).toBe(0);
+        expect(requests).toEqual([]);
+        // An explicit refresh reads the keyring once and caches the token.
+        const fresh = yield* probeFresh;
+        expect(fresh.unavailable).toBeUndefined();
+        expect(fresh.windows).toHaveLength(4);
+        expect(keyringReads.count).toBe(1);
+        // Automatic probes then reuse the cached token until it expires.
+        const cached = yield* probe;
+        expect(cached.unavailable).toBeUndefined();
+        expect(keyringReads.count).toBe(1);
+        // Past expiry, automatic probes stop again instead of re-reading the keyring...
+        yield* TestClock.setTime(
+          DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-09T14:01:00Z")),
+        );
+        expect((yield* probe).unavailable?.reason).toBe("probeFailed");
+        expect(keyringReads.count).toBe(1);
+        // ...and only a fresh probe reads it again (now expired, so it reports that).
+        expect((yield* probeFresh).unavailable?.reason).toBe("probeFailed");
+        expect(keyringReads.count).toBe(2);
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 });

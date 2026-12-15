@@ -142,6 +142,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly probeUsage?: Effect.Effect<AntigravityUsageLimits>;
+    readonly probeUsageFresh?: Effect.Effect<AntigravityUsageLimits>;
     readonly usageAccess?: Effect.Effect<boolean>;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   } = {},
@@ -160,6 +161,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
+      ...(options.probeUsageFresh ? { probeUsageFresh: options.probeUsageFresh } : {}),
       usageAccess: options.usageAccess ?? Effect.succeed(true),
       ...(options.rememberedRuntimeModes
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
@@ -896,6 +898,38 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       yield* refreshUsage();
       yield* harness.provider.snapshot.refresh;
       yield* expectReads(2);
+    }),
+  );
+
+  it.effect("only a user's fresh refresh runs the keyring-capable usage probe", () =>
+    Effect.gen(function* () {
+      const limits = (usedPercent: number) =>
+        ({
+          checkedAt: "2026-10-09T12:00:00.000Z",
+          windows: [{ id: "gemini-weekly", kind: "weekly", label: "Gemini · Weekly", usedPercent }],
+        }) satisfies ServerProviderUsageLimits;
+      const reads = yield* Ref.make(0);
+      const freshReads = yield* Ref.make(0);
+      const harness = yield* makeHarness({
+        probeUsage: Ref.update(reads, (count) => count + 1).pipe(Effect.as(limits(1))),
+        probeUsageFresh: Ref.update(freshReads, (count) => count + 1).pipe(Effect.as(limits(2))),
+      });
+      // The health check's automatic read uses the plain probe, never the keyring-capable one.
+      const published = yield* harness.nextPublish(
+        (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 1,
+      );
+      yield* harness.initialize;
+      expect((yield* published)?.usageLimits).toEqual(limits(1));
+      expect(yield* Ref.get(reads)).toBe(1);
+      expect(yield* Ref.get(freshReads)).toBe(0);
+
+      const refreshed = yield* harness.nextPublish(
+        (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 2,
+      );
+      yield* harness.provider.snapshot.refreshUsage!({ fresh: true });
+      expect((yield* refreshed)?.usageLimits).toEqual(limits(2));
+      expect(yield* Ref.get(freshReads)).toBe(1);
+      expect(yield* Ref.get(reads)).toBe(1);
     }),
   );
 
