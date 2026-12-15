@@ -11,6 +11,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
   type DesktopUpdateChannel,
+  DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
   IDLE_COMPACTION_MODES,
   type IdleCompactionMode,
   globalIdleCompaction,
@@ -2025,6 +2026,24 @@ export function ThreadsSettingsPanel() {
     promptPolishInstanceId,
     promptPolishModel,
   );
+  const promptPolishInstanceEntry = promptPolishInstanceEntries.find(
+    (entry) => entry.instanceId === promptPolishInstanceId,
+  );
+  // Trait edits must not persist the resolver's fallback for an unavailable saved model.
+  const promptPolishSelectionIsResolved =
+    promptPolishSelection !== null &&
+    promptPolishActiveSelection?.instanceId === promptPolishSelection.instanceId &&
+    promptPolishActiveSelection?.model === promptPolishSelection.model;
+  // Codex text generation runs at the default effort when none is saved; show that, not the catalog default.
+  const promptPolishStoredOptions = promptPolishSelection?.options ?? [];
+  const promptPolishDisplayOptions =
+    promptPolishInstanceEntry?.driverKind === "codex" &&
+    !promptPolishStoredOptions.some((option) => option.id === "reasoningEffort")
+      ? [
+          ...promptPolishStoredOptions,
+          { id: "reasoningEffort", value: DEFAULT_TEXT_GENERATION_REASONING_EFFORT },
+        ]
+      : promptPolishStoredOptions;
   const mixedPromptPolishModel = useScopedSettingsMixed(["promptPolishModelSelection"]);
   const isPromptPolishModelDirty =
     settings.promptPolishModelSelection !== null || mixedPromptPolishModel;
@@ -2401,10 +2420,50 @@ export function ThreadsSettingsPanel() {
                       return;
                     }
                     updateSettings({
-                      promptPolishModelSelection: createModelSelection(instanceId, model),
+                      promptPolishModelSelection: pickModelSelection(
+                        mixedPromptPolishModel ? null : promptPolishSelection,
+                        instanceId,
+                        model,
+                      ),
                     });
                   }}
                 />
+                {promptPolishSelectionIsResolved &&
+                !mixedPromptPolishModel &&
+                promptPolishInstanceEntry &&
+                textGenerationModelDisabledReason(promptPolishInstanceId, promptPolishModel) ===
+                  null ? (
+                  <TraitsPicker
+                    provider={promptPolishInstanceEntry.driverKind}
+                    models={promptPolishInstanceEntry.models ?? []}
+                    model={promptPolishModel}
+                    modelOptions={promptPolishDisplayOptions}
+                    allowPromptInjectedEffort={false}
+                    includePlanAgent={selectsPlanAgent(promptPolishDisplayOptions)}
+                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    onModelOptionsChange={(options) => {
+                      const reason = textGenerationModelDisabledReason(
+                        promptPolishInstanceId,
+                        promptPolishModel,
+                      );
+                      if (reason) {
+                        toastManager.add({
+                          type: "error",
+                          title: gt`Prompt polish model not saved`,
+                          description: reason,
+                        });
+                        return;
+                      }
+                      updateSettings({
+                        promptPolishModelSelection: createModelSelection(
+                          promptPolishInstanceId,
+                          promptPolishModel,
+                          options,
+                        ),
+                      });
+                    }}
+                  />
+                ) : null}
               </div>
             )
           }

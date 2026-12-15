@@ -1,12 +1,17 @@
-import { type ProviderInstanceId } from "@t3tools/contracts";
-import { createModelSelection } from "@t3tools/shared/model";
+import {
+  DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
+import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { TraitsPicker } from "../chat/TraitsPicker";
 import {
   getCustomModelOptionsByInstance,
   resolveAppModelSelectionState,
+  selectsPlanAgent,
 } from "../../modelSelection";
 import { useEnvironmentProviders } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
@@ -87,6 +92,25 @@ export function AntigravityPromptSuggestionModelRow() {
     activeInstanceId,
     model,
   );
+  const activeEntry =
+    activeInstanceId === undefined
+      ? undefined
+      : instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
+  // Trait edits must not persist the resolver's fallback for an unavailable saved model.
+  const selectionIsResolved =
+    selection !== null &&
+    activeSelection?.instanceId === selection.instanceId &&
+    activeSelection?.model === selection.model;
+  // Codex text generation runs at the default effort when none is saved; show that, not the catalog default.
+  const storedOptions = selection?.options ?? [];
+  const displayOptions =
+    activeEntry?.driverKind === "codex" &&
+    !storedOptions.some((option) => option.id === "reasoningEffort")
+      ? [
+          ...storedOptions,
+          { id: "reasoningEffort", value: DEFAULT_TEXT_GENERATION_REASONING_EFFORT },
+        ]
+      : storedOptions;
   const mixed = useScopedSettingsMixed(["antigravityPromptSuggestionModelSelection"]);
   const disabledReason = useScopedModelDisabledReason(settings, instanceEntries, true);
 
@@ -112,53 +136,89 @@ export function AntigravityPromptSuggestionModelRow() {
             <T>No Codex or OpenCode Go provider available.</T>
           </span>
         ) : (
-          <ProviderModelPicker
-            environmentId={environmentId}
-            activeInstanceId={activeInstanceId as ProviderInstanceId}
-            model={model}
-            lockedProvider={null}
-            instanceEntries={instanceEntries}
-            modelOptionsByInstance={modelOptionsByInstance}
-            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-            {...(mixed
-              ? { triggerLabel: gt`Mixed` }
-              : selection === null
-                ? { triggerLabel: gt`Thread's model` }
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <ProviderModelPicker
+              environmentId={environmentId}
+              activeInstanceId={activeInstanceId as ProviderInstanceId}
+              model={model}
+              lockedProvider={null}
+              instanceEntries={instanceEntries}
+              modelOptionsByInstance={modelOptionsByInstance}
+              triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+              {...(mixed
+                ? { triggerLabel: gt`Mixed` }
+                : selection === null
+                  ? { triggerLabel: gt`Thread's model` }
+                  : {})}
+              getModelDisabledReason={disabledReason}
+              defaultOption={{
+                label: gt`Thread's model`,
+                selected: selection === null,
+                onSelect: () => updateSettings({ antigravityPromptSuggestionModelSelection: null }),
+              }}
+              {...(environmentId
+                ? {
+                    onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
+                      void navigate({
+                        to: "/settings/providers",
+                        search: { environmentId, instanceId },
+                      });
+                    },
+                  }
                 : {})}
-            getModelDisabledReason={disabledReason}
-            defaultOption={{
-              label: gt`Thread's model`,
-              selected: selection === null,
-              onSelect: () => updateSettings({ antigravityPromptSuggestionModelSelection: null }),
-            }}
-            {...(environmentId
-              ? {
-                  onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
-                    void navigate({
-                      to: "/settings/providers",
-                      search: { environmentId, instanceId },
-                    });
-                  },
+              onInstanceModelChange={(instanceId, nextModel) => {
+                const reason = disabledReason(instanceId, nextModel);
+                if (reason) {
+                  toastManager.add({
+                    type: "error",
+                    title: gt`Suggestion model not saved`,
+                    description: reason,
+                  });
+                  return;
                 }
-              : {})}
-            onInstanceModelChange={(instanceId, nextModel) => {
-              const reason = disabledReason(instanceId, nextModel);
-              if (reason) {
-                toastManager.add({
-                  type: "error",
-                  title: gt`Suggestion model not saved`,
-                  description: reason,
+                updateSettings({
+                  antigravityPromptSuggestionModelSelection: pickModelSelection(
+                    mixed ? null : selection,
+                    instanceId,
+                    nextModel,
+                  ),
                 });
-                return;
-              }
-              updateSettings({
-                antigravityPromptSuggestionModelSelection: createModelSelection(
-                  instanceId,
-                  nextModel,
-                ),
-              });
-            }}
-          />
+              }}
+            />
+            {activeSelection &&
+            selectionIsResolved &&
+            !mixed &&
+            activeEntry &&
+            disabledReason(activeSelection.instanceId, activeSelection.model) === null ? (
+              <TraitsPicker
+                provider={activeEntry.driverKind}
+                models={activeEntry.models ?? []}
+                model={model}
+                modelOptions={displayOptions}
+                allowPromptInjectedEffort={false}
+                includePlanAgent={selectsPlanAgent(displayOptions)}
+                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                onModelOptionsChange={(options) => {
+                  const reason = disabledReason(activeSelection.instanceId, activeSelection.model);
+                  if (reason) {
+                    toastManager.add({
+                      type: "error",
+                      title: gt`Suggestion model not saved`,
+                      description: reason,
+                    });
+                    return;
+                  }
+                  updateSettings({
+                    antigravityPromptSuggestionModelSelection: createModelSelection(
+                      activeSelection.instanceId,
+                      activeSelection.model,
+                      options,
+                    ),
+                  });
+                }}
+              />
+            ) : null}
+          </div>
         )
       }
     />

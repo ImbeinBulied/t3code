@@ -14,7 +14,12 @@
           "require": ["ComposerPolishButton", "useComposerPolish"]
         },
         "apps/web/src/components/settings/SettingsPanels.tsx": {
-          "require": ["prompt-polish-model", "promptPolishModelSelection"]
+          "require": [
+            "prompt-polish-model",
+            "promptPolishModelSelection",
+            "promptPolishDisplayOptions",
+            "modelOptions={promptPolishDisplayOptions}"
+          ]
         },
         "apps/web/src/components/settings/settingsSearch.ts": {
           "require": ["prompt-polish-model", "/settings/threads"]
@@ -24,6 +29,15 @@
         },
         "apps/mobile/src/features/settings/SettingsServerControlsRouteScreen.tsx": {
           "require": ["Prompt polish", "promptPolishModelSelection"]
+        }
+      }
+    },
+    {
+      "id": "suggestion-model-traits",
+      "why": "The fork lets the suggestion and prompt polish models carry thinking/effort options like the text generation model; without the TraitsPicker the selections save no options and Codex always runs at the default low effort.",
+      "files": {
+        "apps/web/src/components/settings/AntigravityPromptSuggestionModelRow.tsx": {
+          "require": ["<TraitsPicker", "modelOptions={displayOptions}"]
         }
       }
     },
